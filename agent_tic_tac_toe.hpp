@@ -1,42 +1,35 @@
-#include "env_tic_tac_toe.hpp"
+#pragma once
+#include "env_tic_tac_toe.hpp"                                                                                                                                     
+#include <vector> 
+#include <array>
+#include <tuple>
+#include <algorithm>
+#include <cmath> 
 #include <ctime>
 #include <iostream>
+#include <limits>
 #include <random>
-#include <tuple>
+
 class AgentTicTacToe {
 public:
-  AgentTicTacToe() : rng(time(NULL)) {
-    env = EnvTicTacToe();
-    for (int s = 0; s < n_states; ++s)
-      for (int a = 0; a < n_actions; ++a)
-        q[s][a] = 0.0;
-  }
+  AgentTicTacToe()
+      : env(), rng(static_cast<unsigned int>(time(NULL))),
+        q(n_states, std::array<double, n_actions>{}) {}
   void learn(int n_episodes, int log_freq) {
     using namespace std;
     double eps = 1.0;
+    const double eps_end = 0.01;
+    const double eps_decay = std::pow(eps_end / eps, 1.0 / n_episodes);
     const double gamma = 0.99;
     const double learning_rate = 0.1;
 
     bool done;
     for (int episode = 0; episode < n_episodes; ++episode) {
-      if (episode % log_freq == 0) {
-        cout << "ep:" << episode << endl;
-        cout << "X_win=" << (double)x_win_count / log_freq * 100 << "%, ";
-        cout << "O_win=" << (double)o_win_count / log_freq * 100 << "%, ";
-        cout << "draw" << (double)draw_count / log_freq * 100 << "%\n";
-
-        cout << "EMA draw=" << ema_draw / log_freq * 100 << '\n';
-        cout << "-----------------------------------" << endl;
-        ema_draw = 0;
-
-        x_win_count = o_win_count = draw_count = 0;
-      }
       vector<tuple<int, int, double, int, bool, int>> episode_memory;
       env.reset();
-      eps *= 0.9999999; // decay exploration (tune as needed)
       done = false;
       int action = 0;
-      int last_r = 0;
+      double last_r = 0.0;
 
       while (!done) {
         int player = env.get_player();
@@ -51,43 +44,58 @@ public:
         episode_memory.emplace_back(state, action, reward, new_state, done,
                                     player);
         last_r = reward;
-
-        player *= -1; // switch player for next step
       }
 
-      switch (last_r) {
-      case 1:
+      if (last_r > 0.0) {
         x_win_count++;
-        break;
-      case -1:
+      } else if (last_r < 0.0) {
         o_win_count++;
-        break;
-      default:
+      } else {
         draw_count++;
       }
-      if (episode != 0) {
-        double alpha = 0.01;
-        ema_draw = (1 - alpha) * ema_draw + (alpha) * (double)draw_count;
-      }
 
-      // updates values offline, for tic tac toe
-      // states cannot be repeated in a trajectory
-      // so offline updates are equivalent to online
-      for (auto &sars : episode_memory) {
-        auto [s, a, r, s_new, done, pl] = sars;
+      double is_draw = (last_r == 0.0) ? 1.0 : 0.0;
+      constexpr double alpha = 0.01;
+      ema_draw = (episode == 0) ? is_draw
+                                : (1.0 - alpha) * ema_draw + alpha * is_draw;
+
+      // forward order q learning, slower convergence but it's equivalent to the version in RL book
+      // for (auto it = episode_memory.begin(); it != episode_memory.end();
+      //      ++it) {
+
+      // reverse order q learning for faster convergence
+      for (auto it = episode_memory.rbegin(); it != episode_memory.rend();
+           ++it) {
+        auto [s, a, r, s_new, step_done, pl] = *it;
         double next_q_value = 0.0;
-        int normalized_reward = r * pl;
+        double normalized_reward = r * pl;
 
-        if (done) {
+        if (step_done) {
           next_q_value = 0.0; // in terminal state next q value is 0
         } else {
           // non terminal state, we need to use bootstrapping but the next state
           // is encoded as the next player so we need to take minus the max as
-          // a good value for player X is bad for O and viceversa
+          // a good value for player X is bad for O and vice versa
           next_q_value = -gamma * max_q(s_new);
         }
 
         q[s][a] += learning_rate * (normalized_reward + next_q_value - q[s][a]);
+      }
+
+      eps *= eps_decay;
+
+      if ((episode + 1) % log_freq == 0) {
+        cout << "ep:" << (episode + 1) << endl;
+        cout << "X_win=" << static_cast<double>(x_win_count) / log_freq * 100
+             << "%, ";
+        cout << "O_win=" << static_cast<double>(o_win_count) / log_freq * 100
+             << "%, ";
+        cout << "draw=" << static_cast<double>(draw_count) / log_freq * 100
+             << "%\n";
+        cout << "EMA draw=" << ema_draw * 100 << "%\n";
+        cout << "-----------------------------------" << endl;
+
+        x_win_count = o_win_count = draw_count = 0;
       }
     }
   }
@@ -98,13 +106,13 @@ private:
   EnvTicTacToe env;
   std::mt19937 rng;
 
-  int x_win_count;
-  int o_win_count;
-  int draw_count;
+  int x_win_count = 0;
+  int o_win_count = 0;
+  int draw_count = 0;
 
-  double ema_draw;
+  double ema_draw = 0.0;
 
-  double q[n_states][n_actions];
+  std::vector<std::array<double, n_actions>> q;
 
   int eps_greedy_action(int s, double eps) {
     std::uniform_real_distribution<double> dist(0.0, 1.0);

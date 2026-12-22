@@ -3,7 +3,7 @@ CXXFLAGS = -std=c++20 -Wall -Wextra -O3 -g -MMD -MP
 
 #-Wconversion 
 
-SRC = test.cpp height_ins.cpp
+SRC = main.cpp
 
 OBJ = $(SRC:%.cpp=build/%.o)
 

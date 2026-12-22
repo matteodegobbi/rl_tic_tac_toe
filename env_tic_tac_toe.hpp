@@ -1,12 +1,16 @@
+#pragma once 
+
 #include <cassert>
 #include <iostream>
 #include <tuple>
 #include <vector>
+#include <cstdlib>
+
 class EnvTicTacToe {
 
 public:
   EnvTicTacToe() { reset(); }
-  int get_player() { return player; }
+  int get_player() const { return player; }
   void reset() {
     reset_board();
     player = 1;
@@ -27,7 +31,7 @@ public:
     player *= -1;
     return std::make_tuple(encode_board(), reward, done);
   };
-  void render() {
+  void render() const {
     std::cout << "\n";
     for (int i = 0; i < 3; ++i) {
       for (int j = 0; j < 3; ++j) {
@@ -50,13 +54,13 @@ public:
   }
 
   // encode the board as a base 3 int, normalized to player perspective.
-  int encode_board() {
+  int encode_board() const {
     int state = 0;
     for (int i = 0; i < 3; ++i) {
       for (int j = 0; j < 3; ++j) {
         int x = player * board[i][j]; // -1,0,1 where -1 is other, 0 is empty, 1
                                       // is current player
-        int digit = x + 1;            // trasla di 1
+        int digit = x + 1;            // shift by +1 to {0, 1, 2}
         state = state * 3 + digit;    // base 3 int
       }
     }
@@ -64,7 +68,7 @@ public:
   }
 
   // get valid actions of current board
-  void get_valid_actions(std::vector<int> &va) {
+  void get_valid_actions(std::vector<int> &va) const {
     for (int a = 0; a < 9; ++a) {
       if (board[a / 3][a % 3] == 0)
         va.push_back(a);
@@ -74,7 +78,7 @@ public:
   }
 
   // get valid action of encoded board passed as param 
-  void get_valid_actions(std::vector<int> &va,int state) {
+  void get_valid_actions(std::vector<int> &va, int state) const {
     int decoded_board[3][3];
     decode_board(decoded_board, state);
     for (int a = 0; a < 9; ++a) {
@@ -86,7 +90,8 @@ public:
   }
 
   // from base 3 encoding to array 3x3
-  void decode_board(int decoded_board[][3],int state) {
+  static void decode_board(int decoded_board[][3], int state,
+                           int perspective = 1) {
     int tmp[9];
     for (int k = 8; k >= 0; --k) {
       tmp[k] = state % 3;
@@ -95,9 +100,9 @@ public:
     int idx = 0;
     for (int i = 0; i < 3; ++i) {
       for (int j = 0; j < 3; ++j) {
-        int digit = tmp[idx++];   // 0,1,2
-        int x = digit - 1;        // -1,0,1 wrt current player
-        decoded_board[i][j] = player * x; // -1,0,1 meaning 0,empty,X
+        int digit = tmp[idx++];                // 0, 1, 2
+        int x = digit - 1;                     // -1, 0, 1 wrt encoded player
+        decoded_board[i][j] = perspective * x; // -1, 0, 1 meaning O, empty, X
       }
     }
   }
@@ -115,7 +120,7 @@ private:
   }
 
   // checks terminal status, returns X_WIN/O_WIN/DRAW/KEEP
-  terminal is_game_terminal() {
+  terminal is_game_terminal() const {
     for (int i = 0; i < 3; ++i) {
       int row_sum = board[i][0] + board[i][1] + board[i][2];
       int col_sum = board[0][i] + board[1][i] + board[2][i];

@@ -42,3 +42,8 @@
 
 #########3
 .DS_Store
+
+# Build output
+build/
+main
+report.md
